@@ -1,6 +1,6 @@
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
-import { Download, Mic, MicOff, Sparkles, Square, Volume2, VolumeX } from "lucide-react";
+import { Download } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -10,7 +10,7 @@ import { runInterviewBot } from "@/lib/ai";
 import { downloadInterviewReport } from "@/lib/interview-report";
 import { InterviewMessageBubble } from "@/components/interview/InterviewMessageBubble";
 import { InterviewSetupCard } from "@/components/interview/InterviewSetupCard";
-import { VoiceListeningPanel } from "@/components/interview/VoiceListeningPanel";
+import { InterviewPracticeCard } from "@/components/interview/InterviewPracticeCard";
 import { createInterviewMessage, createInterviewSession, listResumes } from "@/lib/mongo-data";
 
 type ChatMessage = { role: "user" | "assistant"; content: string };
@@ -512,6 +512,13 @@ const InterviewBotPage = () => {
     setPrompt(value);
   };
 
+  const skipQuestion = async () => {
+    if (!interviewActive || interviewEnded || loading) return;
+    await sendMessage("Skip this question and ask me a new, different interview question.", {
+      showUserMessage: false,
+    });
+  };
+
   return (
     <div className="space-y-4">
       <InterviewSetupCard
@@ -530,72 +537,23 @@ const InterviewBotPage = () => {
         onStartInterview={onStartInterview}
       />
 
-      <Card className="border-border/70 bg-card/95 backdrop-blur">
-        <CardHeader className="pb-2">
-          <CardTitle className="text-lg">Live Interview</CardTitle>
-          <p className="text-sm text-muted-foreground">
-            HR coach asks one question at a time for <span className="font-medium text-foreground">{jobRole || "your selected role"}</span>.
-          </p>
-        </CardHeader>
-        <CardContent className="space-y-4 p-4 pt-0 sm:p-6 sm:pt-0">
-          <div className="rounded-xl border border-border bg-background/60 p-3">
-            <div className="mb-3 flex flex-wrap items-center gap-2">
-              <div className="rounded-full border border-border bg-background px-3 py-1 text-xs font-medium text-foreground">
-                Voice mode: {isListening ? "Listening continuously" : "Idle"}
-              </div>
-              <div className="rounded-full border border-border bg-background px-3 py-1 text-xs font-medium text-foreground">
-                Bot audio: {botVoiceEnabled ? "On" : "Off"}
-              </div>
-              <div className="rounded-full border border-border bg-background px-3 py-1 text-xs font-medium text-foreground">
-                Time left: {formatRemainingTime(remainingSeconds)} / 30:00
-              </div>
-            </div>
-
-            <div className="flex flex-wrap gap-2">
-              <Button variant="secondary" size="sm" type="button" onClick={() => setQuickPrompt("Ask me the next interview question.")} disabled={!interviewActive}>
-                <Sparkles className="h-4 w-4" /> Next question
-              </Button>
-              <Button
-                variant="soft"
-                size="sm"
-                type="button"
-                disabled={!interviewActive}
-                onClick={() => setQuickPrompt("Please give me an ideal answer to your last question.")}
-              >
-                Show ideal answer
-              </Button>
-              <Button
-                variant="soft"
-                size="sm"
-                type="button"
-                disabled={!interviewActive}
-                onClick={() => setQuickPrompt("Rate my last answer and tell me how to improve it.")}
-              >
-                Rate my answer
-              </Button>
-              <Button variant="outline" size="sm" type="button" onClick={() => setBotVoiceEnabled((prev) => !prev)}>
-                {botVoiceEnabled ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}
-                {botVoiceEnabled ? "Bot voice on" : "Bot voice off"}
-              </Button>
-              {isListening ? (
-                <Button variant="outline" size="sm" type="button" onClick={stopVoiceInput}>
-                  <MicOff className="h-4 w-4" /> Stop listening
-                </Button>
-              ) : (
-                <Button variant="outline" size="sm" type="button" onClick={startVoiceInput} disabled={loading || !interviewActive}>
-                  <Mic className="h-4 w-4" /> Start listening
-                </Button>
-              )}
-              <Button variant="destructive" size="sm" type="button" onClick={() => void stopInterview(false)} disabled={loading || !interviewActive}>
-                <Square className="h-4 w-4" /> Stop interview
-              </Button>
-            </div>
-
-            <div className="mt-3">
-              <VoiceListeningPanel isListening={isListening} transcript={liveTranscript} micLevel={micLevel} />
-            </div>
-          </div>
-
+      <InterviewPracticeCard
+        jobRole={jobRole}
+        remainingTime={formatRemainingTime(remainingSeconds)}
+        isListening={isListening}
+        botVoiceEnabled={botVoiceEnabled}
+        micLevel={micLevel}
+        liveTranscript={liveTranscript}
+        isInterviewActive={interviewActive}
+        loading={loading}
+        onNextQuestion={() => setQuickPrompt("Ask me the next interview question.")}
+        onSkipQuestion={() => void skipQuestion()}
+        onShowIdealAnswer={() => setQuickPrompt("Please give me an ideal answer to your last question.")}
+        onRateAnswer={() => setQuickPrompt("Rate my last answer and tell me how to improve it.")}
+        onToggleBotVoice={() => setBotVoiceEnabled((prev) => !prev)}
+        onToggleListening={() => (isListening ? stopVoiceInput() : startVoiceInput())}
+        onStopInterview={() => void stopInterview(false)}
+      >
           <ScrollArea className="h-[54vh] rounded-xl border border-border bg-background/60" ref={viewportRef}>
             <div className="space-y-3 p-4">
               {messages.length === 0 ? (
@@ -624,8 +582,7 @@ const InterviewBotPage = () => {
             <p className="text-xs text-muted-foreground">Click Start interview to begin the 30-minute session.</p>
           )}
           {interviewEnded && <p className="text-xs text-muted-foreground">Interview ended. Download your report or start a new session.</p>}
-        </CardContent>
-      </Card>
+      </InterviewPracticeCard>
 
       {finalReport && (
         <Card className="border-border/70 bg-card/95 backdrop-blur">
